@@ -85,6 +85,11 @@ listagem. Nos dois casos, a ferramenta retornou a mensagem de erro esperada.
 
 ![O agente chama a ferramenta mudar_status_tarefa e confirma a mudança para Em andamento](evidencias/adk-movimentacao.png)
 
+
 **Resultado no quadro DIO**
 
 ![Quadro do Trello com um cartão em A fazer, um em Em andamento e um em Concluído](evidencias/trello-quadro.png)
+
+**Listagem de tarefas no ADK Web**
+
+![Listagem das tarefas com status e vencimentos no formato DD-MM-AAAA](evidencias/adk-listagem.png)
