@@ -66,3 +66,13 @@ formato brasileiro.
 3. Pedi para marcar a tarefa como feita. O agente chamou
    `mudar_status_tarefa` e confirmei no quadro que o cartão foi para
    **Concluído**, mantendo o vencimento.
+
+## Evidências
+
+**Movimentação pelo agente no ADK Web**
+
+![O agente chama a ferramenta mudar_status_tarefa e confirma a mudança para Em andamento](evidencias/adk-movimentacao.png)
+
+**Resultado no quadro DIO**
+
+![Quadro do Trello com um cartão em A fazer, um em Em andamento e um em Concluído](evidencias/trello-quadro.png)
