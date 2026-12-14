@@ -57,6 +57,15 @@ um cartão, converte a data para ISO 8601 com o fuso de São Paulo antes de
 enviá-la ao Trello. Ao listar as tarefas, volta a exibir o vencimento no
 formato brasileiro.
 
+A conexão com o Trello e a busca pelo quadro **DIO** foram centralizadas
+na função `obter_quadro_dio()`, usada pelas ferramentas de criação,
+listagem e movimentação. Após a refatoração, testei a listagem, criei o
+cartão **Validar conexão compartilhada** e confirmei no Trello que ele
+foi movido de **A fazer** para **Em andamento**.
+
+Os cartões criados pelo agente recebem vencimento às **18h no fuso de
+São Paulo**, no dia informado. Esse é o horário padrão do projeto.
+
 ## Como testei
 
 1. Pedi a criação da tarefa **Revisar o agente** para **15-12-2026**.
@@ -66,6 +75,9 @@ formato brasileiro.
 3. Pedi para marcar a tarefa como feita. O agente chamou
    `mudar_status_tarefa` e confirmei no quadro que o cartão foi para
    **Concluído**, mantendo o vencimento.
+
+Também simulei uma falha de autenticação e uma falha de conexão na
+listagem. Nos dois casos, a ferramenta retornou a mensagem de erro esperada.
 
 ## Evidências
 

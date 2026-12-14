@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 from google.adk.agents.llm_agent import Agent
 from trello import TrelloClient
+from requests.exceptions import RequestException
+from trello.exceptions import ResourceUnavailable, Unauthorized
 
 load_dotenv(Path(__file__).with_name(".env"))
 
@@ -17,6 +19,30 @@ def get_temporal_context() -> dict:
     """Retorna a data de hoje no formato DD-MM-AAAA, no fuso de São Paulo."""
     hoje = datetime.now(FUSO).date()
     return {"data": hoje.strftime(FORMATO_DATA)}
+
+
+def obter_quadro_dio():
+    """Conecta ao Trello e retorna o quadro DIO, se encontrado."""
+    cliente = TrelloClient(
+        api_key=os.environ["TRELLO_API_KEY"],
+        api_secret=os.environ["TRELLO_API_SECRET"],
+        token=os.environ["TRELLO_TOKEN"],
+    )
+
+    return next(
+        (quadro for quadro in cliente.list_boards() if quadro.name == "DIO"),
+        None,
+    )
+
+def mensagem_erro_trello(erro: Exception) -> str:
+    """Gera uma mensagem de erro sem expor credenciais."""
+    if isinstance(erro, Unauthorized):
+        return "O Trello recusou a autenticação. Confira a chave e o token no .env."
+
+    if isinstance(erro, ResourceUnavailable):
+        return "A API do Trello rejeitou a solicitação. Confira o acesso ao quadro."
+
+    return "Falha na comunicação com o Trello. Confira a conexão."
 
 
 def adicionar_tarefa(nome: str, descricao: str, data: str) -> dict:
@@ -38,18 +64,13 @@ def adicionar_tarefa(nome: str, descricao: str, data: str) -> dict:
     vencimento = datetime.combine(dia, time(18, 0), tzinfo=FUSO)
 
     try:
-        cliente = TrelloClient(
-            api_key=os.environ["TRELLO_API_KEY"],
-            api_secret=os.environ["TRELLO_API_SECRET"],
-            token=os.environ["TRELLO_TOKEN"],
-        )
-
-        quadro = next((q for q in cliente.list_boards() if q.name == "DIO"), None)
+        quadro = obter_quadro_dio()
         if quadro is None:
             return {"erro": "Quadro DIO não encontrado."}
 
         lista = next(
-            (l for l in quadro.list_lists() if l.name.strip().casefold() == "a fazer"),
+            (lista for lista in quadro.list_lists()
+             if lista.name.strip().casefold() == "a fazer"),
             None,
         )
         if lista is None:
@@ -61,12 +82,9 @@ def adicionar_tarefa(nome: str, descricao: str, data: str) -> dict:
             due=vencimento.isoformat(),
         )
     except KeyError as erro:
-        return {"erro": f"Variável ausente no .env: {erro.args[0]}."}
-    except Exception as erro:
-        return {
-            "erro": f"Não foi possível confirmar a criação ({type(erro).__name__}). "
-            "Confira o quadro antes de tentar novamente."
-        }
+        return {"erro": f"Configuração ausente: confira {erro.args[0]} no .env."}
+    except (ResourceUnavailable, RequestException) as erro:
+        return {"erro": mensagem_erro_trello(erro)}
 
     return {
         "id": cartao.id,
@@ -74,6 +92,7 @@ def adicionar_tarefa(nome: str, descricao: str, data: str) -> dict:
         "lista": lista.name,
         "data": dia.strftime(FORMATO_DATA),
     }
+
 
 def listar_tarefas(status: str = "todas") -> dict:
     """Lista cartões. Aceita todas, a fazer, em andamento, concluído ou feito."""
@@ -90,12 +109,7 @@ def listar_tarefas(status: str = "todas") -> dict:
         return {"erro": "Use todas, a fazer, em andamento ou concluído."}
 
     try:
-        cliente = TrelloClient(
-            api_key=os.environ["TRELLO_API_KEY"],
-            api_secret=os.environ["TRELLO_API_SECRET"],
-            token=os.environ["TRELLO_TOKEN"],
-        )
-        quadro = next((q for q in cliente.list_boards() if q.name == "DIO"), None)
+        quadro = obter_quadro_dio()
         if quadro is None:
             return {"erro": "Quadro DIO não encontrado."}
 
@@ -127,8 +141,11 @@ def listar_tarefas(status: str = "todas") -> dict:
                 })
 
         return {"tarefas": tarefas}
-    except Exception as erro:
-        return {"erro": f"Não foi possível listar as tarefas ({type(erro).__name__})."}
+    
+    except KeyError as erro:
+        return {"erro": f"Configuração ausente: confira {erro.args[0]} no .env."}
+    except (ResourceUnavailable, RequestException) as erro:
+        return {"erro": mensagem_erro_trello(erro)}
 
 
 def mudar_status_tarefa(nome: str, novo_status: str) -> dict:
@@ -145,12 +162,7 @@ def mudar_status_tarefa(nome: str, novo_status: str) -> dict:
         return {"erro": "Use A fazer, Em andamento ou Concluído."}
 
     try:
-        cliente = TrelloClient(
-            api_key=os.environ["TRELLO_API_KEY"],
-            api_secret=os.environ["TRELLO_API_SECRET"],
-            token=os.environ["TRELLO_TOKEN"],
-        )
-        quadro = next((q for q in cliente.list_boards() if q.name == "DIO"), None)
+        quadro = obter_quadro_dio()
         if quadro is None:
             return {"erro": "Quadro DIO não encontrado."}
 
@@ -179,17 +191,17 @@ def mudar_status_tarefa(nome: str, novo_status: str) -> dict:
             cartao.change_list(lista_destino.id)
 
         return {"id": cartao.id, "nome": cartao.name, "status": lista_destino.name}
-    except Exception as erro:
-        return {
-            "erro": f"Não foi possível confirmar a mudança ({type(erro).__name__}). "
-            "Confira o quadro antes de tentar novamente."
-        }
+    except KeyError as erro:
+        return {"erro": f"Configuração ausente: confira {erro.args[0]} no .env."}
+    except (ResourceUnavailable, RequestException) as erro:
+        return {"erro": mensagem_erro_trello(erro)}
+
 
 root_agent = Agent(
     model="gemini-3.5-flash-lite",
     name="root_agent",
     description="Organiza tarefas do dia no Trello.",
-        instruction="""
+    instruction="""
         Na primeira resposta, use get_temporal_context e informe a data de hoje.
         Se o usuário ainda não informou nenhuma tarefa, pergunte quais são as tarefas do dia.
         Mostre todas as datas no formato DD-MM-AAAA.
@@ -204,10 +216,16 @@ root_agent = Agent(
         Use listar_tarefas quando o usuário pedir para consultar o quadro.
         Se ele não indicar um status, liste todas as tarefas.
         Mostre o nome, o status e o vencimento de cada tarefa.
-        Se a ferramenta retornar um erro, informe o erro sem repetir a tentativa.
+
         Use mudar_status_tarefa quando o usuário informar que começou ou terminou uma tarefa.
         Confirme o nome do cartão e o status retornado pela ferramenta.
-        """,
-        
-    tools=[get_temporal_context, adicionar_tarefa, listar_tarefas, mudar_status_tarefa],
+
+        Se uma ferramenta retornar um erro, informe o erro sem repetir a tentativa.
+    """,
+    tools=[
+        get_temporal_context,
+        adicionar_tarefa,
+        listar_tarefas,
+        mudar_status_tarefa,
+    ],
 )
