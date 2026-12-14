@@ -1,0 +1,4 @@
+google-adk==2.16.1
+py-trello==0.20.1
+python-dotenv
+tzdata
